@@ -512,6 +512,8 @@ let account = null;
 let sharedRequest = 0;
 let hoverCard;
 let writing = false;
+let editingNoteId = null;
+let unpublishedNote = '';
 let accountBusy = false;
 let accountRevision = 0;
 let deedRefresh = 0;
@@ -544,6 +546,7 @@ async function refreshSharedDeeds() {
 }
 
 function showAccount(user) {
+  if (account?.username !== user?.username) resetSharedForm();
   account = user;
   $('accountForm').hidden = Boolean(user);
   $('logout').hidden = !user;
@@ -556,8 +559,32 @@ function showAccount(user) {
 function updatePublishForm() {
   $('publishNote').hidden = !account || active === null;
   $('loginHint').hidden = Boolean(account) || active === null;
-  $('publishNote').querySelector('button').disabled = writing;
+  const editing = editingNoteId !== null;
+  $('sharedFormLabel').textContent = editing ? 'Редактирование общей заметки' : 'Новая общая заметка';
+  $('sharedSubmit').textContent = editing ? 'Сохранить правку' : 'Опубликовать';
+  $('sharedSubmit').disabled = writing;
+  $('sharedText').readOnly = writing;
+  $('cancelSharedEdit').hidden = !editing;
+  $('cancelSharedEdit').disabled = writing;
 }
+
+function resetSharedForm() {
+  editingNoteId = null;
+  unpublishedNote = '';
+  $('sharedText').value = '';
+}
+
+function endSharedEdit() {
+  editingNoteId = null;
+  $('sharedText').value = unpublishedNote;
+  unpublishedNote = '';
+  updatePublishForm();
+}
+
+$('cancelSharedEdit').addEventListener('click', () => {
+  $('sharedStatus').textContent = '';
+  endSharedEdit();
+});
 
 $('accountForm').addEventListener('submit', async event => {
   event.preventDefault();
@@ -584,7 +611,6 @@ $('logout').addEventListener('click', async () => {
   try {
     await api('logout', 'POST');
     $('accountStatus').textContent = '';
-    $('sharedText').value = '';
     showAccount(null);
   } catch (error) {
     $('accountStatus').textContent = error.message;
@@ -595,7 +621,7 @@ $('logout').addEventListener('click', async () => {
 
 function showSharedEditor() {
   $('sharedEditor').hidden = active === null;
-  $('sharedText').value = '';
+  resetSharedForm();
   $('sharedStatus').textContent = '';
   $('sharedNotes').replaceChildren();
   updatePublishForm();
@@ -624,7 +650,26 @@ function renderSharedNotes(deed, notes) {
     time.dateTime = new Date(note.createdAt).toISOString();
     time.textContent = noteDate.format(note.createdAt);
     head.append(author, time);
-    if (account?.admin) {
+    const isAuthor = account?.username === note.author;
+    if (isAuthor) {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'compact';
+      edit.textContent = 'Редактировать';
+      edit.addEventListener('click', () => {
+        if (writing || active !== deed) return;
+        if (editingNoteId === null) unpublishedNote = $('sharedText').value;
+        if (editingNoteId !== note.id) {
+          editingNoteId = note.id;
+          $('sharedText').value = note.body;
+          $('sharedStatus').textContent = '';
+          updatePublishForm();
+        }
+        $('sharedText').focus();
+      });
+      head.append(edit);
+    }
+    if (isAuthor || account?.admin) {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'compact';
@@ -634,6 +679,7 @@ function renderSharedNotes(deed, notes) {
         remove.disabled = true;
         try {
           await api('deeds/' + deed + '/notes/' + note.id, 'DELETE');
+          if (active === deed && editingNoteId === note.id) endSharedEdit();
           invalidateShared(deed);
         } catch (error) {
           if (deed === active) $('sharedStatus').textContent = error.message;
@@ -683,13 +729,20 @@ $('publishNote').addEventListener('submit', async event => {
   event.preventDefault();
   if (writing || active === null) return;
   const deed = active;
+  const noteId = editingNoteId;
+  const username = account?.username;
   const text = $('sharedText').value;
   writing = true;
   updatePublishForm();
   $('sharedStatus').textContent = '';
   try {
-    await api('deeds/' + deed + '/notes', 'POST', {text});
-    if (active === deed && $('sharedText').value === text) $('sharedText').value = '';
+    const path = 'deeds/' + deed + '/notes';
+    if (noteId === null) await api(path, 'POST', {text});
+    else await api(path + '/' + noteId, 'PUT', {text});
+    if (active === deed && editingNoteId === noteId && account?.username === username) {
+      if (noteId === null) $('sharedText').value = '';
+      else endSharedEdit();
+    }
     invalidateShared(deed);
   } catch (error) {
     if (active === deed) $('sharedStatus').textContent = error.message;

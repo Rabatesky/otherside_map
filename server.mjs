@@ -111,6 +111,15 @@ async function body(request) {
   }
 }
 
+async function readNoteText(request) {
+  const input = await body(request);
+  const text = typeof input.text === 'string' ? input.text.trim() : '';
+  if (!text || text.length > 2000 || text.includes('\u0000')) {
+    throw new HttpError(400, 'Заметка должна содержать от 1 до 2000 символов.');
+  }
+  return text;
+}
+
 function rateLimiter() {
   const limits = new Map();
   let nextCleanup = 0;
@@ -168,6 +177,8 @@ export function createApp({filename, origin, trustProxy = false}) {
     FROM notes JOIN users ON users.id = notes.author_id WHERE notes.deed = ? ORDER BY notes.id DESC
   `);
   const addNote = db.prepare('INSERT INTO notes (deed, author_id, body, created_at) VALUES (?, ?, ?, ?)');
+  const noteAuthor = db.prepare('SELECT author_id FROM notes WHERE deed = ? AND id = ?');
+  const editNote = db.prepare('UPDATE notes SET body = ? WHERE deed = ? AND id = ? AND author_id = ?');
   const removeNote = db.prepare('DELETE FROM notes WHERE deed = ? AND id = ?');
   const publicUser = user => user ? {username: user.username, admin: Boolean(user.admin)} : null;
 
@@ -254,18 +265,27 @@ export function createApp({filename, origin, trustProxy = false}) {
       if (method === 'POST' && noteId === null) {
         if (!user) throw new HttpError(401, 'Войдите, чтобы опубликовать заметку.');
         limit('note:' + user.id, 12);
-        const input = await body(request);
-        const text = typeof input.text === 'string' ? input.text.trim() : '';
-        if (!text || text.length > 2000 || text.includes('\u0000')) {
-          throw new HttpError(400, 'Заметка должна содержать от 1 до 2000 символов.');
-        }
+        const text = await readNoteText(request);
         const now = Date.now();
         const result = addNote.run(deed, user.id, text, now);
         return json(response, 201, {note: {id: Number(result.lastInsertRowid), author: user.username, body: text, createdAt: now}});
       }
-      if (method === 'DELETE' && Number.isSafeInteger(noteId) && noteId > 0) {
-        if (!user?.admin) throw new HttpError(403, 'Удалять общие заметки может только администратор.');
-        if (!removeNote.run(deed, noteId).changes) throw new HttpError(404, 'Заметка уже удалена или не найдена.');
+      if (Number.isSafeInteger(noteId) && noteId > 0 && (method === 'PUT' || method === 'DELETE')) {
+        if (!user) throw new HttpError(403, 'Войдите, чтобы изменить или удалить заметку.');
+        const text = method === 'PUT' ? await readNoteText(request) : null;
+        const note = noteAuthor.get(deed, noteId);
+        if (!note) throw new HttpError(404, 'Заметка уже удалена или не найдена.');
+        const isAuthor = note.author_id === user.id;
+        if (method === 'PUT') {
+          if (!isAuthor) throw new HttpError(403, 'Редактировать заметку может только её автор.');
+          limit('note:' + user.id, 12);
+          editNote.run(text, deed, noteId, user.id);
+          return json(response, 200, {updated: true});
+        }
+        if (!isAuthor && !user.admin) {
+          throw new HttpError(403, 'Удалить заметку может её автор или администратор.');
+        }
+        removeNote.run(deed, noteId);
         return json(response, 200, {deleted: true});
       }
     }

@@ -55,9 +55,9 @@
    <div id="sharedNotes"></div>
    <p id="sharedStatus" class="muted" role="status"></p>
    <form id="publishNote" class="fields" hidden>
-    <label for="sharedText">Новая общая заметка</label>
+    <label id="sharedFormLabel" for="sharedText">Новая общая заметка</label>
     <textarea id="sharedText" rows="2" maxlength="2000" required placeholder="Эту заметку увидят все"></textarea>
-    <button class="primary" type="submit">Опубликовать</button>
+    <div class="row"><button id="sharedSubmit" class="primary" type="submit">Опубликовать</button><button id="cancelSharedEdit" type="button" hidden>Отмена</button></div>
    </form>
    <p id="loginHint" class="muted" hidden>Чтобы опубликовать заметку, войди в аккаунт ниже.</p>
   </section>

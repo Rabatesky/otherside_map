@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createApp, provisionAdmin} from '../server.mjs';
 
-test('общие заметки переживают перезапуск, удаление доступно только администратору', async t => {
+test('автор может изменять и удалять своё, администратор может удалять любое', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'otherside-test-'));
   const filename = join(dir, 'map.sqlite');
   const origin = 'https://map.example.test';
@@ -84,18 +84,37 @@ test('общие заметки переживают перезапуск, уд�
   assert.equal(privateLocalOnly.status, 404);
 
   assert.deepEqual(await (await request('/api/deeds')).json(), {deeds: [99999]});
+  const notePath = route + '/' + note.id;
+  const wrongDeed = '/api/deeds/0/notes/' + note.id;
+  const edit = (cookie, text, path = notePath, from = origin) => request(path, {
+    method: 'PUT', cookie, body: {text, author: 'Lev'}, from
+  });
+  for (const cookie of [undefined, lev, owner]) {
+    assert.equal((await edit(cookie, 'Чужая правка')).status, 403);
+  }
+  for (const cookie of [undefined, lev]) {
+    assert.equal((await request(notePath, {method: 'DELETE', cookie})).status, 403);
+  }
+  assert.equal((await edit(marina, '   ')).status, 400);
+  assert.equal((await edit(marina, 'a'.repeat(2001))).status, 400);
+  assert.equal((await edit(marina, 'Чужой адрес', notePath, 'https://elsewhere.test')).status, 403);
+  assert.equal((await edit(marina, 'Правка другого deed', wrongDeed)).status, 404);
+  assert.equal((await request(wrongDeed, {method: 'DELETE', cookie: owner})).status, 404);
+  assert.equal((await request(notePath, {method: 'DELETE', cookie: owner, from: 'https://elsewhere.test'})).status, 403);
+
+  const changedText = 'Уточнение автора.\n<em>Проверено</em>';
+  assert.equal((await edit(marina, changedText)).status, 200);
   const list = await (await request(route)).json();
   assert.deepEqual(list.notes.map(item => item.author), ['Lev', 'Marina']);
-  for (const cookie of [undefined, marina, lev]) {
-    assert.equal((await request(route + '/' + note.id, {method: 'DELETE', cookie})).status, 403);
-  }
-  assert.equal((await request('/api/deeds/0/notes/' + note.id, {method: 'DELETE', cookie: owner})).status, 404);
-  assert.equal((await request(route + '/' + note.id, {method: 'DELETE', cookie: owner, from: 'https://elsewhere.test'})).status, 403);
+  assert.deepEqual(list.notes[1], {...note, body: changedText});
 
   await new Promise(resolve => server.close(resolve));
   await start();
   assert.deepEqual(await (await request(route)).json(), list);
-  for (const item of list.notes) assert.equal((await request(route + '/' + item.id, {method: 'DELETE', cookie: owner})).status, 200);
+  assert.equal((await request(notePath, {method: 'DELETE', cookie: marina})).status, 200);
+  assert.equal((await edit(marina, 'Заметка уже удалена')).status, 404);
+  assert.deepEqual((await (await request(route)).json()).notes, [list.notes[0]]);
+  assert.equal((await request(route + '/' + list.notes[0].id, {method: 'DELETE', cookie: owner})).status, 200);
   assert.deepEqual(await (await request('/api/deeds')).json(), {deeds: []});
   assert.equal((await request('/api/logout', {method: 'POST', cookie: owner})).status, 200);
   assert.deepEqual(await (await request('/api/me', {cookie: owner})).json(), {user: null});
