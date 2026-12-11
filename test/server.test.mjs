@@ -40,8 +40,10 @@ test('автор может изменять и удалять своё, адм�
   const home = await request('/');
   assert.equal(home.status, 200);
   const page = await home.text();
-  assert.match(page, /GODZ карта Otherside/);
-  assert.match(page, /Общие заметки/);
+  assert.match(page, /<html lang="en">/);
+  assert.match(page, /GODZ Otherside Map/);
+  assert.match(page, /Shared notes/);
+  assert.equal((await request("/i18n.js")).status, 200);
   assert.match(page, /<details id="deedResources">/);
   assert.ok(home.headers.get('content-security-policy').includes("connect-src 'self' https://api.oswiki.xyz"));
   const resourceScript = await request('/resources.js');
@@ -63,6 +65,7 @@ test('автор может изменять и удалять своё, адм�
   };
   const duplicate = await request('/api/register', {method: 'POST', body: {username: 'OWNER', password}});
   assert.equal(duplicate.status, 409);
+  assert.deepEqual(await duplicate.json(), {error: "That username is already taken.", code: "usernameTaken"});
   const owner = await login('owner', 'login');
   const marina = await login('Marina');
   const lev = await login('Lev');

@@ -1,100 +1,101 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GODZ карта Otherside</title>
+<title data-i18n="mapTitle">GODZ Otherside Map</title>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <header>
- <div class="brand"><div class="emblem" aria-hidden="true">⌖</div><div><h1>GODZ карта Otherside</h1></div></div>
- <span class="chip"><span class="dot"></span>№ 0–99 999</span>
+ <div class="brand"><div class="emblem" aria-hidden="true">⌖</div><div><h1 data-i18n="mapTitle">GODZ Otherside Map</h1></div></div>
+ <div class="header-controls"><span class="chip"><span class="dot"></span>#0–99,999</span><select id="languageSelect" aria-label="Language" data-i18n-label="language"><option value="en">English</option><option value="ru">Русский</option></select></div>
 </header>
 <main>
  <div class="map" id="map">
-  <canvas id="canvas" tabindex="0" aria-label="Карта Otherdeed. Стрелки перемещают карту, плюс и минус меняют масштаб."></canvas>
-  <div class="map-top"><span class="chip" id="mapCount">100 000 участков</span><span class="chip"><span class="dot shared-dot"></span>Общие заметки</span></div>
+  <canvas id="canvas" tabindex="0" aria-label="Otherdeed map. Use the arrow keys to pan and + or − to zoom." data-i18n-label="canvasHelp"></canvas>
+  <div class="map-top"><span class="chip" id="mapCount">100,000 deeds</span><span class="chip"><span class="dot shared-dot"></span><span data-i18n="sharedNotes">Shared notes</span></span></div>
   <div id="tooltip" class="chip" hidden><strong id="tooltipId"></strong><p id="tooltipNote" hidden></p><p id="tooltipShared" hidden></p></div>
   <div class="map-bottom">
    <div class="chip"><span id="scale"></span><span id="scaleText"></span></div>
-   <div class="zoom" aria-label="Масштаб карты">
-    <button id="zoomIn" type="button" aria-label="Приблизить" title="Приблизить">+</button>
-    <button id="zoomOut" type="button" aria-label="Отдалить" title="Отдалить">−</button>
-    <button id="fit" type="button" aria-label="Показать всю карту" title="Показать всю карту">⌂</button>
+   <div class="zoom" aria-label="Map zoom" data-i18n-label="mapZoom">
+    <button id="zoomIn" type="button" aria-label="Zoom in" data-i18n-label="zoomIn" title="Zoom in" data-i18n-title="zoomIn">+</button>
+    <button id="zoomOut" type="button" aria-label="Zoom out" data-i18n-label="zoomOut" title="Zoom out" data-i18n-title="zoomOut">−</button>
+    <button id="fit" type="button" aria-label="Show full map" data-i18n-label="fitMap" title="Show full map" data-i18n-title="fitMap">⌂</button>
    </div>
   </div>
  </div>
- <aside aria-label="Управление отметками">
+ <aside aria-label="Manage markers" data-i18n-label="manageMarks">
   <section>
-   <h2><label for="findId">Найти deed</label></h2>
+   <h2><label for="findId" data-i18n="findDeed">Find a deed</label></h2>
    <form id="search" class="row">
-    <input id="findId" placeholder="Например, #1234" inputmode="numeric" required>
-    <button type="submit">Найти</button>
+    <input id="findId" placeholder="e.g. #1234" data-i18n-placeholder="findExample" inputmode="numeric" required>
+    <button type="submit" data-i18n="find">Find</button>
    </form>
    <div id="status" role="status" aria-live="polite"></div>
   </section>
   <section id="editor" hidden>
-   <div class="row spread"><h2 id="editorTitle"></h2><button id="closeEditor" type="button" class="compact" aria-label="Закрыть карточку">×</button></div>
+   <div class="row spread"><h2 id="editorTitle"></h2><button id="closeEditor" type="button" class="compact" aria-label="Close deed details" data-i18n-label="closeDeed">×</button></div>
    <div id="coordinateLabel" class="muted"></div>
    <details id="deedResources">
-    <summary>Ресурсы участка</summary>
+    <summary data-i18n="deedResources">Deed resources</summary>
     <dl id="resourceList"></dl>
     <p id="resourceStatus" role="status"></p>
-    <div class="resource-actions"><a id="resourceSource" href="https://oswiki.xyz/browse/otherdeed" target="_blank" rel="noopener noreferrer">Карточка в OSWiki ↗</a><button type="button" class="compact" id="resourceRetry" hidden>Повторить</button></div>
+    <div class="resource-actions"><a id="resourceSource" href="https://oswiki.xyz/browse/otherdeed" target="_blank" rel="noopener noreferrer" data-i18n="viewOnOswiki">View on OSWiki ↗</a><button type="button" class="compact" id="resourceRetry" hidden data-i18n="retry">Retry</button></div>
    </details>
    <form id="editForm" class="fields">
-    <div class="row"><label for="editColor">Цвет <input type="color" id="editColor" value="#a7e8ba"></label></div>
-    <label for="note">Личная заметка</label>
-    <textarea id="note" rows="2" placeholder="Что важно помнить об этом deed?"></textarea>
-    <div class="row"><button id="save" class="primary" type="submit">Сохранить личную</button><button id="remove" type="button" hidden>Снять отметку</button></div>
+    <div class="row"><label for="editColor"><span data-i18n="color">Color</span> <input type="color" id="editColor" value="#a7e8ba"></label></div>
+    <label for="note" data-i18n="personalNote">Personal note</label>
+    <textarea id="note" rows="2" placeholder="What do you want to remember about this deed?" data-i18n-placeholder="personalPlaceholder"></textarea>
+    <div class="row"><button id="save" class="primary" type="submit" data-i18n="savePersonal">Save personal marker</button><button id="remove" type="button" hidden data-i18n="removeMarker">Remove marker</button></div>
    </form>
   </section>
   <section id="sharedEditor" hidden>
-   <div class="row spread"><h2><span class="dot shared-dot"></span>Общие заметки</h2><button id="refreshShared" class="compact" type="button">Обновить</button></div>
+   <div class="row spread"><h2><span class="dot shared-dot"></span><span data-i18n="sharedNotes">Shared notes</span></h2><button id="refreshShared" class="compact" type="button" data-i18n="refresh">Refresh</button></div>
    <div id="sharedNotes"></div>
    <p id="sharedStatus" class="muted" role="status"></p>
    <form id="publishNote" class="fields" hidden>
-    <label id="sharedFormLabel" for="sharedText">Новая общая заметка</label>
-    <textarea id="sharedText" rows="2" maxlength="2000" required placeholder="Эту заметку увидят все"></textarea>
-    <div class="row"><button id="sharedSubmit" class="primary" type="submit">Опубликовать</button><button id="cancelSharedEdit" type="button" hidden>Отмена</button></div>
+    <label id="sharedFormLabel" for="sharedText" data-i18n="newSharedNote">New shared note</label>
+    <textarea id="sharedText" rows="2" maxlength="2000" required placeholder="Anyone can see this note" data-i18n-placeholder="sharedPlaceholder"></textarea>
+    <div class="row"><button id="sharedSubmit" class="primary" type="submit" data-i18n="publish">Publish</button><button id="cancelSharedEdit" type="button" hidden data-i18n="cancel">Cancel</button></div>
    </form>
-   <p id="loginHint" class="muted" hidden>Чтобы опубликовать заметку, войди в аккаунт ниже.</p>
+   <p id="loginHint" class="muted" hidden data-i18n="signInBelow">Sign in below to publish a note.</p>
   </section>
   <section>
-   <h2><label for="batchIds">Добавить список deed</label></h2>
+   <h2><label for="batchIds" data-i18n="addDeeds">Add a list of deeds</label></h2>
    <form id="batch">
     <textarea id="batchIds" rows="2" placeholder="#24, 305, 97000–97008" required></textarea>
-    <div class="row batch-actions"><input id="batchColor" type="color" value="#a7e8ba" aria-label="Цвет новых отметок" title="Цвет новых отметок"><button class="primary" type="submit">Отметить на карте</button></div>
+    <div class="row batch-actions"><input id="batchColor" type="color" value="#a7e8ba" aria-label="Color for new markers" data-i18n-label="batchColor" title="Color for new markers" data-i18n-title="batchColor"><button class="primary" type="submit" data-i18n="markOnMap">Mark on map</button></div>
    </form>
   </section>
   <section>
-   <div class="row spread"><h2>Мои отметки <span id="listCount" class="muted"></span></h2><label class="row muted"><input id="onlyMarked" type="checkbox"> Только мои</label></div>
+   <div class="row spread"><h2><span data-i18n="myMarkers">My markers</span> <span id="listCount" class="muted"></span></h2><label class="row muted"><input id="onlyMarked" type="checkbox"> <span data-i18n="onlyMine">Only mine</span></label></div>
    <div id="list"></div>
-   <div id="pages" class="row spread" hidden><button id="prev" class="compact" type="button" aria-label="Предыдущая страница">←</button><small id="pageLabel"></small><button id="next" class="compact" type="button" aria-label="Следующая страница">→</button></div>
+   <div id="pages" class="row spread" hidden><button id="prev" class="compact" type="button" aria-label="Previous page" data-i18n-label="previousPage">←</button><small id="pageLabel"></small><button id="next" class="compact" type="button" aria-label="Next page" data-i18n-label="nextPage">→</button></div>
   </section>
   <section id="account">
-   <div class="row spread"><h2>Аккаунт</h2><button id="logout" type="button" class="compact" hidden>Выйти</button></div>
+   <div class="row spread"><h2 data-i18n="account">Account</h2><button id="logout" type="button" class="compact" hidden data-i18n="logOut">Sign out</button></div>
    <p id="accountName" class="muted" hidden></p>
    <form id="accountForm" class="fields">
-    <label for="username">Логин</label>
+    <label for="username" data-i18n="username">Username</label>
     <input id="username" autocomplete="username" minlength="3" maxlength="24" pattern="[a-zA-Z0-9_\-]{3,24}" required>
-    <label for="password">Пароль</label>
+    <label for="password" data-i18n="password">Password</label>
     <input id="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required>
-    <div class="row"><button name="action" value="login" type="submit">Войти</button><button name="action" value="register" type="submit">Регистрация</button></div>
+    <div class="row"><button name="action" value="login" type="submit" data-i18n="logIn">Sign in</button><button name="action" value="register" type="submit" data-i18n="register">Sign up</button></div>
    </form>
    <p id="accountStatus" class="muted" role="status"></p>
    <p id="sharedConnection" class="muted" role="status" hidden></p>
   </section>
   <div class="footer">
-   <button id="export" type="button">Экспорт JSON</button>
-   <button id="import" type="button">Импорт JSON</button>
+   <button id="export" type="button" data-i18n="exportJson">Export JSON</button>
+   <button id="import" type="button" data-i18n="importJson">Import JSON</button>
    <input type="file" id="importFile" accept=".json,application/json" hidden>
-   <small id="storageLabel">Отметки сохраняются в этом браузере.</small>
-   <small>Координаты участков — <a href="https://oswiki.xyz/otherside/map" target="_blank" rel="noopener noreferrer">OSWiki</a>.</small>
+   <small id="storageLabel" data-i18n="storageLabel">Markers are saved in this browser.</small>
+   <small><span data-i18n="coordinatesBy">Deed coordinates by</span> <a href="https://oswiki.xyz/otherside/map" target="_blank" rel="noopener noreferrer">OSWiki</a>.</small>
   </div>
  </aside>
 </main>
+<script src="/i18n.js" defer></script>
 <script src="/deeds.js" defer></script>
 <script src="/resources.js" defer></script>
 <script src="/app.js" defer></script>

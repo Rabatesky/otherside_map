@@ -5,8 +5,6 @@ const coords = deedCoordinates;
 const lastId = coords.length / 2 - 1;
 const canvas = $('canvas');
 const ctx = canvas.getContext('2d');
-const number = new Intl.NumberFormat('ru-RU');
-const decimal = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2});
 const defaultColor = '#a7e8ba';
 const storageKey = 'otherside-personal-map-v1';
 const pageSize = 12;
@@ -38,26 +36,26 @@ for (let id = 0; id <= lastId; id++) {
 
 function decodeBackup(text) {
   const data = JSON.parse(text);
-  if (!data || data.version !== 1 || !Array.isArray(data.marks)) throw Error('Неверный формат резервной копии.');
+  if (!data || data.version !== 1 || !Array.isArray(data.marks)) throw new MapMessage('invalidBackup');
   const result = new Map();
   for (const mark of data.marks) {
     if (!mark || !Number.isInteger(mark.id) || mark.id < 0 || mark.id > lastId ||
         typeof mark.color !== 'string' || !/^#[\da-f]{6}$/i.test(mark.color) || typeof mark.note !== 'string') {
-      throw Error('В файле есть некорректная отметка.');
+      throw new MapMessage('invalidMarker');
     }
     result.set(mark.id, {color: mark.color, note: mark.note});
   }
   return result;
 }
 
-function report(message) { $('status').textContent = message; }
+function report(message) { setMapStatus('status', message); }
 
 function pack() {
   return JSON.stringify({version: 1, marks: Array.from(marks, ([id, mark]) => ({id, ...mark}))}, null, 2);
 }
 
 function storageUnavailable() {
-  $('storageLabel').textContent = 'Хранилище браузера недоступно. Сохраните отметки через экспорт JSON.';
+  setMapStatus('storageLabel', new MapMessage('storageUnavailable'));
 }
 
 function persist() {
@@ -81,15 +79,16 @@ function saveAndRefresh(message) {
   const saved = persist();
   refreshList();
   requestDraw();
-  report(saved ? message : message + ' Для сохранения на диске экспортируйте JSON.');
+  setMapStatus('status', message, saved ? null : new MapMessage('exportToSave'));
 }
 
 function refreshList() {
   const ids = [...marks.keys()].sort((a, b) => a - b);
   const lastPage = Math.max(0, Math.ceil(ids.length / pageSize) - 1);
   page = Math.min(page, lastPage);
-  $('listCount').textContent = number.format(ids.length);
-  $('mapCount').textContent = $('onlyMarked').checked ? 'Отмечено: ' + number.format(ids.length) : number.format(lastId + 1) + ' участков';
+  $('listCount').textContent = formatNumber(ids.length);
+  $('mapCount').textContent = $('onlyMarked').checked
+    ? mapText('markedCount', formatNumber(ids.length)) : mapText('deedCount', formatNumber(lastId + 1));
   $('export').disabled = ids.length === 0;
   $('list').replaceChildren();
   $('pages').hidden = lastPage === 0;
@@ -99,7 +98,7 @@ function refreshList() {
   if (!ids.length) {
     const empty = document.createElement('p');
     empty.className = 'muted';
-    empty.textContent = 'Выберите точку на карте или добавьте номера списком.';
+    empty.textContent = mapText('noMarkers');
     $('list').append(empty);
     return;
   }
@@ -121,13 +120,17 @@ function refreshList() {
   }
 }
 
+function showEditorCoordinates() {
+  $('coordinateLabel').textContent = 'X ' + formatDecimal(coords[active * 2]) + '   ·   Y ' + formatDecimal(coords[active * 2 + 1]);
+}
+
 function showEditor() {
   showResourcesForDeed(active);
   $('editor').hidden = active === null;
   if (active === null) return;
   const mark = marks.get(active);
   $('editorTitle').textContent = 'Deed #' + active;
-  $('coordinateLabel').textContent = 'X ' + decimal.format(coords[active * 2]) + '   ·   Y ' + decimal.format(coords[active * 2 + 1]);
+  showEditorCoordinates();
   $('editColor').value = mark ? mark.color : defaultColor;
   $('note').value = mark ? mark.note : '';
   $('remove').hidden = !mark;
@@ -156,19 +159,19 @@ function parseIds(raw) {
   const ids = new Set();
   for (const token of text.split(/[\s,;]+/).filter(Boolean)) {
     const range = /^#?(\d+)(?:-#?(\d+))?$/.exec(token);
-    if (!range) throw Error('Проверьте номер или диапазон «' + token.slice(0, 40) + '».');
+    if (!range) throw new MapMessage('invalidRange', token.slice(0, 40));
     const from = Number(range[1]), to = Number(range[2] ?? range[1]);
-    if (from > to || to > lastId) throw Error('Укажите номера от 0 до ' + lastId + ' и диапазоны по возрастанию.');
+    if (from > to || to > lastId) throw new MapMessage('ascendingRange', lastId);
     for (let id = from; id <= to; id++) ids.add(id);
   }
-  if (!ids.size) throw Error('Введите хотя бы один номер deed.');
+  if (!ids.size) throw new MapMessage('noDeedsEntered');
   return ids;
 }
 
 $('search').addEventListener('submit', event => {
   event.preventDefault();
   const match = /^#?\s*(\d+)$/.exec($('findId').value.trim());
-  if (!match || Number(match[1]) > lastId) return report('Введите один номер от 0 до ' + lastId + '.');
+  if (!match || Number(match[1]) > lastId) return report(new MapMessage('singleDeed', lastId));
   report('');
   select(Number(match[1]), true);
 });
@@ -177,7 +180,7 @@ $('batch').addEventListener('submit', event => {
   event.preventDefault();
   let ids;
   try { ids = parseIds($('batchIds').value); }
-  catch (error) { return report(error.message); }
+  catch (error) { return report(error); }
   let added = 0;
   for (const id of ids) {
     if (marks.has(id)) continue;
@@ -186,7 +189,7 @@ $('batch').addEventListener('submit', event => {
   }
   if (active !== null && ids.has(active)) $('remove').hidden = false;
   $('batchIds').value = '';
-  saveAndRefresh('Добавлено: ' + number.format(added) + '. Уже было: ' + number.format(ids.size - added) + '.');
+  saveAndRefresh(new MapMessage('batchAdded', added, ids.size - added));
 });
 
 $('editForm').addEventListener('submit', event => {
@@ -195,13 +198,13 @@ $('editForm').addEventListener('submit', event => {
   marks.set(active, {color: $('editColor').value, note: $('note').value});
   $('remove').hidden = false;
   select(active);
-  saveAndRefresh('Deed #' + active + ' сохранён.');
+  saveAndRefresh(new MapMessage('deedSaved', active));
 });
 
 $('remove').addEventListener('click', () => {
   if (active === null || !marks.delete(active)) return;
   showEditor();
-  saveAndRefresh('Отметка deed #' + active + ' снята.');
+  saveAndRefresh(new MapMessage('markerRemoved', active));
 });
 $('closeEditor').addEventListener('click', () => {
   active = null;
@@ -237,9 +240,9 @@ $('importFile').addEventListener('change', async () => {
       added++;
     }
     if (opensNewMark) showEditor();
-    saveAndRefresh('Импортировано: ' + number.format(added) + '. Уже было: ' + number.format(incoming.size - added) + '.');
+    saveAndRefresh(new MapMessage('imported', added, incoming.size - added));
   } catch (error) {
-    report(error instanceof SyntaxError ? 'Файл не удалось прочитать как JSON.' : error.message);
+    report(error instanceof SyntaxError ? new MapMessage('invalidJsonFile') : error);
   } finally {
     input.value = '';
   }
@@ -329,7 +332,7 @@ function draw() {
   const step = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000].find(value => value * zoom >= 67) ?? 10000;
   $('scale').style.width = Math.min(width * 0.36, step * zoom) + 'px';
   const scaleUnits = Math.round(Math.min(width * 0.36 / zoom, step) * 10) / 10;
-  $('scaleText').textContent = decimal.format(scaleUnits) + ' ед.';
+  $('scaleText').textContent = mapText('distanceUnits', formatDecimal(scaleUnits));
   const left = worldX(-20), right = worldX(width + 20);
   const bottom = worldY(height + 20), top = worldY(-20);
   ctx.strokeStyle = '#97d3c314';
@@ -507,9 +510,9 @@ refreshList();
 new ResizeObserver(resize).observe($('map'));
 resize();
 
-const noteDate = new Intl.DateTimeFormat('ru-RU', {dateStyle: 'medium', timeStyle: 'short'});
 let account = null;
 let sharedRequest = 0;
+let visibleSharedNotes = null;
 let hoverCard;
 let writing = false;
 let editingNoteId = null;
@@ -528,10 +531,10 @@ async function api(path, method = 'GET', value) {
   try {
     response = await fetch('/api/' + path, request);
   } catch {
-    throw new Error('Сервер недоступен. Попробуй ещё раз.');
+    throw new MapMessage('networkError');
   }
   const result = await response.json().catch(() => null);
-  if (!response.ok || !result) throw new Error(result?.error ?? 'Сервер временно недоступен.');
+  if (!response.ok || !result) throw new MapMessage(result?.code ?? 'serverUnavailable');
   return result;
 }
 
@@ -551,17 +554,21 @@ function showAccount(user) {
   $('accountForm').hidden = Boolean(user);
   $('logout').hidden = !user;
   $('accountName').hidden = !user;
-  $('accountName').textContent = user ? user.username + (user.admin ? ' · администратор' : '') : '';
+  showAccountName();
   updatePublishForm();
   if (active !== null) refreshSharedNotes(active);
+}
+
+function showAccountName() {
+  $('accountName').textContent = account ? account.username + (account.admin ? ' · ' + mapText('administrator') : '') : '';
 }
 
 function updatePublishForm() {
   $('publishNote').hidden = !account || active === null;
   $('loginHint').hidden = Boolean(account) || active === null;
   const editing = editingNoteId !== null;
-  $('sharedFormLabel').textContent = editing ? 'Редактирование общей заметки' : 'Новая общая заметка';
-  $('sharedSubmit').textContent = editing ? 'Сохранить правку' : 'Опубликовать';
+  $('sharedFormLabel').textContent = mapText(editing ? 'editingNote' : 'newSharedNote');
+  $('sharedSubmit').textContent = mapText(editing ? 'saveEdit' : 'publish');
   $('sharedSubmit').disabled = writing;
   $('sharedText').readOnly = writing;
   $('cancelSharedEdit').hidden = !editing;
@@ -582,7 +589,7 @@ function endSharedEdit() {
 }
 
 $('cancelSharedEdit').addEventListener('click', () => {
-  $('sharedStatus').textContent = '';
+  setMapStatus('sharedStatus');
   endSharedEdit();
 });
 
@@ -591,14 +598,14 @@ $('accountForm').addEventListener('submit', async event => {
   if (accountBusy) return;
   accountBusy = true;
   accountRevision++;
-  $('accountStatus').textContent = '';
+  setMapStatus('accountStatus');
   try {
     const action = event.submitter?.value === 'register' ? 'register' : 'login';
     const {user} = await api(action, 'POST', {username: $('username').value.trim(), password: $('password').value});
     $('password').value = '';
     showAccount(user);
   } catch (error) {
-    $('accountStatus').textContent = error.message;
+    setMapStatus('accountStatus', error);
   } finally {
     accountBusy = false;
   }
@@ -610,10 +617,10 @@ $('logout').addEventListener('click', async () => {
   accountRevision++;
   try {
     await api('logout', 'POST');
-    $('accountStatus').textContent = '';
+    setMapStatus('accountStatus');
     showAccount(null);
   } catch (error) {
-    $('accountStatus').textContent = error.message;
+    setMapStatus('accountStatus', error);
   } finally {
     accountBusy = false;
   }
@@ -622,19 +629,21 @@ $('logout').addEventListener('click', async () => {
 function showSharedEditor() {
   $('sharedEditor').hidden = active === null;
   resetSharedForm();
-  $('sharedStatus').textContent = '';
+  visibleSharedNotes = null;
+  setMapStatus('sharedStatus');
   $('sharedNotes').replaceChildren();
   updatePublishForm();
   if (active !== null) refreshSharedNotes(active, true);
 }
 
 function renderSharedNotes(deed, notes) {
+  visibleSharedNotes = {deed, notes};
   const list = $('sharedNotes');
   list.replaceChildren();
   if (!notes.length) {
     const empty = document.createElement('p');
     empty.className = 'muted';
-    empty.textContent = 'Общих заметок пока нет.';
+    empty.textContent = mapText('noSharedNotes');
     list.append(empty);
     return;
   }
@@ -648,21 +657,21 @@ function renderSharedNotes(deed, notes) {
     const time = document.createElement('time');
     time.className = 'muted';
     time.dateTime = new Date(note.createdAt).toISOString();
-    time.textContent = noteDate.format(note.createdAt);
+    time.textContent = formatNoteDate(note.createdAt);
     head.append(author, time);
     const isAuthor = account?.username === note.author;
     if (isAuthor) {
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.className = 'compact';
-      edit.textContent = 'Редактировать';
+      edit.textContent = mapText('edit');
       edit.addEventListener('click', () => {
         if (writing || active !== deed) return;
         if (editingNoteId === null) unpublishedNote = $('sharedText').value;
         if (editingNoteId !== note.id) {
           editingNoteId = note.id;
           $('sharedText').value = note.body;
-          $('sharedStatus').textContent = '';
+          setMapStatus('sharedStatus');
           updatePublishForm();
         }
         $('sharedText').focus();
@@ -673,16 +682,16 @@ function renderSharedNotes(deed, notes) {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'compact';
-      remove.textContent = 'Удалить';
+      remove.textContent = mapText('delete');
       remove.addEventListener('click', async () => {
-        if (!confirm('Удалить общую заметку @' + note.author + '?')) return;
+        if (!confirm(mapText('confirmDelete', note.author))) return;
         remove.disabled = true;
         try {
           await api('deeds/' + deed + '/notes/' + note.id, 'DELETE');
           if (active === deed && editingNoteId === note.id) endSharedEdit();
           invalidateShared(deed);
         } catch (error) {
-          if (deed === active) $('sharedStatus').textContent = error.message;
+          if (deed === active) setMapStatus('sharedStatus', error);
           remove.disabled = false;
         }
       });
@@ -697,14 +706,14 @@ function renderSharedNotes(deed, notes) {
 
 async function refreshSharedNotes(deed, loading = false) {
   const request = ++sharedRequest;
-  if (loading) $('sharedStatus').textContent = 'Загрузка…';
+  if (loading) setMapStatus('sharedStatus', new MapMessage('loading'));
   try {
     const {notes} = await api('deeds/' + deed + '/notes');
     if (request !== sharedRequest || deed !== active) return;
-    if (loading) $('sharedStatus').textContent = '';
+    if (loading) setMapStatus('sharedStatus');
     renderSharedNotes(deed, notes);
   } catch (error) {
-    if (request === sharedRequest && deed === active) $('sharedStatus').textContent = error.message;
+    if (request === sharedRequest && deed === active) setMapStatus('sharedStatus', error);
   }
 }
 
@@ -716,7 +725,7 @@ function invalidateShared(deed) {
 
 function reloadMapDeeds() {
   refreshSharedDeeds().catch(error => {
-    $('sharedConnection').textContent = error.message;
+    setMapStatus('sharedConnection', error);
     $('sharedConnection').hidden = false;
   });
 }
@@ -734,7 +743,7 @@ $('publishNote').addEventListener('submit', async event => {
   const text = $('sharedText').value;
   writing = true;
   updatePublishForm();
-  $('sharedStatus').textContent = '';
+  setMapStatus('sharedStatus');
   try {
     const path = 'deeds/' + deed + '/notes';
     if (noteId === null) await api(path, 'POST', {text});
@@ -745,7 +754,7 @@ $('publishNote').addEventListener('submit', async event => {
     }
     invalidateShared(deed);
   } catch (error) {
-    if (active === deed) $('sharedStatus').textContent = error.message;
+    if (active === deed) setMapStatus('sharedStatus', error);
   } finally {
     writing = false;
     updatePublishForm();
@@ -769,6 +778,17 @@ function positionTooltip(pos) {
   tooltip.style.top = Math.max(0, y) + 'px';
 }
 
+function renderSharedHover(card) {
+  const preview = card.notes.slice(0, 3).map(note => {
+    const text = note.body.length > 200 ? note.body.slice(0, 197) + '…' : note.body;
+    return '@' + note.author + ': ' + text;
+  });
+  if (card.notes.length > 3) preview.push(mapText('moreNotes', card.notes.length - 3));
+  $('tooltipShared').textContent = preview.join('\n');
+  $('tooltipShared').hidden = false;
+  positionTooltip(card.pos);
+}
+
 function showSharedHover(deed, pos) {
   if (hoverCard?.deed !== deed || !sharedDeeds.has(deed)) resetSharedHover();
   if (sharedDeeds.has(deed)) {
@@ -779,14 +799,8 @@ function showSharedHover(deed, pos) {
         try {
           const {notes} = await api('deeds/' + deed + '/notes');
           if (card !== hoverCard || hovered !== deed || $('tooltip').hidden || !notes.length) return;
-          const preview = notes.slice(0, 3).map(note => {
-            const text = note.body.length > 200 ? note.body.slice(0, 197) + '…' : note.body;
-            return '@' + note.author + ': ' + text;
-          });
-          if (notes.length > 3) preview.push('Ещё ' + (notes.length - 3) + ' · нажми на участок');
-          $('tooltipShared').textContent = preview.join('\n');
-          $('tooltipShared').hidden = false;
-          positionTooltip(card.pos);
+          card.notes = notes;
+          renderSharedHover(card);
         } catch {
           if (card === hoverCard) resetSharedHover();
         }
@@ -797,10 +811,20 @@ function showSharedHover(deed, pos) {
   positionTooltip(pos);
 }
 
+document.addEventListener('maplanguagechange', () => {
+  refreshList();
+  showAccountName();
+  updatePublishForm();
+  if (active !== null) showEditorCoordinates();
+  if (visibleSharedNotes) renderSharedNotes(visibleSharedNotes.deed, visibleSharedNotes.notes);
+  if (hoverCard?.notes && !$('tooltip').hidden) renderSharedHover(hoverCard);
+  requestDraw();
+});
+
 api('me').then(({user}) => {
   if (accountRevision === 0) showAccount(user);
 }).catch(error => {
-  if (accountRevision === 0) $('accountStatus').textContent = error.message;
+  if (accountRevision === 0) setMapStatus('accountStatus', error);
 });
 reloadMapDeeds();
 setInterval(() => {

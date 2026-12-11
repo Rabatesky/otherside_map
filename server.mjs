@@ -77,9 +77,10 @@ export async function provisionAdmin(filename, username, password) {
 }
 
 class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, code, message) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -90,7 +91,7 @@ function json(response, status, value) {
 
 async function body(request) {
   if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
-    throw new HttpError(415, 'Ожидается JSON.');
+    throw new HttpError(415, "jsonRequired", "A JSON request is required.");
   }
   let size = 0;
   const chunks = [];
@@ -98,7 +99,7 @@ async function body(request) {
     size += chunk.length;
     if (size > 16_384) {
       request.resume();
-      throw new HttpError(413, 'Слишком большой запрос.');
+      throw new HttpError(413, "requestTooLarge", "The request is too large.");
     }
     chunks.push(chunk);
   }
@@ -107,7 +108,7 @@ async function body(request) {
     if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error();
     return value;
   } catch {
-    throw new HttpError(400, 'Не удалось прочитать JSON.');
+    throw new HttpError(400, "invalidRequestJson", "The request contains invalid JSON.");
   }
 }
 
@@ -115,7 +116,7 @@ async function readNoteText(request) {
   const input = await body(request);
   const text = typeof input.text === 'string' ? input.text.trim() : '';
   if (!text || text.length > 2000 || text.includes('\u0000')) {
-    throw new HttpError(400, 'Заметка должна содержать от 1 до 2000 символов.');
+    throw new HttpError(400, "invalidNote", "A note must contain 1–2,000 characters.");
   }
   return text;
 }
@@ -131,11 +132,11 @@ function rateLimiter() {
     }
     let entry = limits.get(key);
     if (!entry || entry.until <= now) {
-      if (limits.size >= 20_000 && !entry) throw new HttpError(429, 'Слишком много запросов. Повторите позже.');
+      if (limits.size >= 20_000 && !entry) throw new HttpError(429, "rateLimit", "Too many requests. Try again in a minute.");
       entry = {count: 0, until: now + 60_000};
       limits.set(key, entry);
     }
-    if (++entry.count > max) throw new HttpError(429, 'Слишком много запросов. Повторите через минуту.');
+    if (++entry.count > max) throw new HttpError(429, "rateLimit", "Too many requests. Try again in a minute.");
   };
 }
 
@@ -156,6 +157,7 @@ export function createApp({filename, origin, trustProxy = false}) {
   const assets = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
     ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+    ['/i18n.js', ['i18n.js', 'text/javascript; charset=utf-8']],
     ['/resources.js', ['resources.js', 'text/javascript; charset=utf-8']],
     ['/deeds.js', ['deeds.js', 'text/javascript; charset=utf-8']],
     ['/styles.css', ['styles.css', 'text/css; charset=utf-8']]
@@ -193,9 +195,9 @@ export function createApp({filename, origin, trustProxy = false}) {
     limit('auth:' + ip, 12);
     const {username, password} = await body(request);
     if (typeof username !== 'string' || !usernamePattern.test(username) || !validPassword(password)) {
-      throw new HttpError(400, 'Логин: 3–24 латинских символа, цифры, _ или -. Пароль: 12–128 символов.');
+      throw new HttpError(400, "invalidCredentialsFormat", "Use 3–24 letters (A–Z), digits, underscores or hyphens for the username, and 12–128 characters for the password.");
     }
-    if (hashing >= 4) throw new HttpError(429, 'Подождите немного и повторите вход.');
+    if (hashing >= 4) throw new HttpError(429, "authBusy", "Wait a moment and try signing in again.");
     hashing++;
     let user;
     try {
@@ -203,14 +205,14 @@ export function createApp({filename, origin, trustProxy = false}) {
         const salt = randomBytes(16).toString('hex');
         const hash = await hashPassword(password, salt);
         if (!insertUser.run(username, salt, hash.toString('hex')).changes) {
-          throw new HttpError(409, 'Этот логин уже занят.');
+          throw new HttpError(409, "usernameTaken", "That username is already taken.");
         }
         user = findUser.get(username);
       } else {
         user = findUser.get(username);
         const hash = await hashPassword(password, user?.salt ?? '0'.repeat(32));
         const expected = user ? Buffer.from(user.password_hash, 'hex') : Buffer.alloc(64);
-        if (!timingSafeEqual(hash, expected) || !user) throw new HttpError(401, 'Неверный логин или пароль.');
+        if (!timingSafeEqual(hash, expected) || !user) throw new HttpError(401, "wrongCredentials", "Incorrect username or password.");
       }
     } finally {
       hashing--;
@@ -241,7 +243,7 @@ export function createApp({filename, origin, trustProxy = false}) {
       return response.end(method === 'HEAD' ? undefined : asset.data);
     }
     if (method !== 'GET' && request.headers.origin !== origin) {
-      throw new HttpError(403, 'Этот запрос разрешён только с адреса карты.');
+      throw new HttpError(403, "wrongOrigin", "This request is only allowed from the map website.");
     }
     if (method === 'POST' && route === '/api/register') return await authenticate(request, response, true);
     if (method === 'POST' && route === '/api/login') return await authenticate(request, response, false);
@@ -259,11 +261,11 @@ export function createApp({filename, origin, trustProxy = false}) {
     const noteRoute = /^\/api\/deeds\/(\d{1,5})\/notes(?:\/(\d+))?$/.exec(route);
     if (noteRoute) {
       const deed = Number(noteRoute[1]);
-      if (!validDeed(deed)) throw new HttpError(404, 'Участок не найден.');
+      if (!validDeed(deed)) throw new HttpError(404, "deedNotFound", "Deed not found.");
       const noteId = noteRoute[2] ? Number(noteRoute[2]) : null;
       if (method === 'GET' && noteId === null) return json(response, 200, {notes: listNotes.all(deed)});
       if (method === 'POST' && noteId === null) {
-        if (!user) throw new HttpError(401, 'Войдите, чтобы опубликовать заметку.');
+        if (!user) throw new HttpError(401, "loginToPublish", "Sign in to publish a note.");
         limit('note:' + user.id, 12);
         const text = await readNoteText(request);
         const now = Date.now();
@@ -271,32 +273,32 @@ export function createApp({filename, origin, trustProxy = false}) {
         return json(response, 201, {note: {id: Number(result.lastInsertRowid), author: user.username, body: text, createdAt: now}});
       }
       if (Number.isSafeInteger(noteId) && noteId > 0 && (method === 'PUT' || method === 'DELETE')) {
-        if (!user) throw new HttpError(403, 'Войдите, чтобы изменить или удалить заметку.');
+        if (!user) throw new HttpError(403, "loginToChange", "Sign in to edit or delete a note.");
         const text = method === 'PUT' ? await readNoteText(request) : null;
         const note = noteAuthor.get(deed, noteId);
-        if (!note) throw new HttpError(404, 'Заметка уже удалена или не найдена.');
+        if (!note) throw new HttpError(404, "noteNotFound", "This note was deleted or could not be found.");
         const isAuthor = note.author_id === user.id;
         if (method === 'PUT') {
-          if (!isAuthor) throw new HttpError(403, 'Редактировать заметку может только её автор.');
+          if (!isAuthor) throw new HttpError(403, "editForbidden", "Only the author can edit this note.");
           limit('note:' + user.id, 12);
           editNote.run(text, deed, noteId, user.id);
           return json(response, 200, {updated: true});
         }
         if (!isAuthor && !user.admin) {
-          throw new HttpError(403, 'Удалить заметку может её автор или администратор.');
+          throw new HttpError(403, "deleteForbidden", "Only the author or an administrator can delete this note.");
         }
         removeNote.run(deed, noteId);
         return json(response, 200, {deleted: true});
       }
     }
-    throw new HttpError(404, 'Страница не найдена.');
+    throw new HttpError(404, "pageNotFound", "Page not found.");
   }
 
   const server = createServer({requestTimeout: 15_000, headersTimeout: 10_000}, (request, response) => {
     handle(request, response).catch(error => {
-      if (error instanceof HttpError) return json(response, error.status, {error: error.message});
+      if (error instanceof HttpError) return json(response, error.status, {error: error.message, code: error.code});
       console.error(error);
-      if (!response.headersSent) json(response, 500, {error: 'Ошибка сервера.'});
+      if (!response.headersSent) json(response, 500, {error: 'The server is temporarily unavailable.', code: 'serverUnavailable'});
       else response.destroy();
     });
   });
