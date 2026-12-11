@@ -122,6 +122,7 @@ function refreshList() {
 }
 
 function showEditor() {
+  showResourcesForDeed(active);
   $('editor').hidden = active === null;
   if (active === null) return;
   const mark = marks.get(active);

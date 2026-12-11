@@ -39,7 +39,14 @@ test('общие заметки переживают перезапуск, уд�
 
   const home = await request('/');
   assert.equal(home.status, 200);
-  assert.match(await home.text(), /Общие заметки/);
+  const page = await home.text();
+  assert.match(page, /GODZ карта Otherside/);
+  assert.match(page, /Общие заметки/);
+  assert.match(page, /<details id="deedResources">/);
+  assert.ok(home.headers.get('content-security-policy').includes("connect-src 'self' https://api.oswiki.xyz"));
+  const resourceScript = await request('/resources.js');
+  assert.equal(resourceScript.status, 200);
+  assert.ok((await resourceScript.text()).includes('collections/otherdeed/tokens'));
   assert.equal((await request('/app.js', {method: 'HEAD'})).status, 200);
   const dataset = await (await request('/deeds.js')).text();
   const coordinates = JSON.parse(dataset.slice(dataset.indexOf('['), dataset.lastIndexOf(']') + 1));

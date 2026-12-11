@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Otherside — личная карта</title>
+<title>GODZ карта Otherside</title>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <header>
- <div class="brand"><div class="emblem" aria-hidden="true">⌖</div><div><h1>Otherside</h1><small>Личная карта Otherdeed</small></div></div>
+ <div class="brand"><div class="emblem" aria-hidden="true">⌖</div><div><h1>GODZ карта Otherside</h1></div></div>
  <span class="chip"><span class="dot"></span>№ 0–99 999</span>
 </header>
 <main>
@@ -37,6 +37,12 @@
   <section id="editor" hidden>
    <div class="row spread"><h2 id="editorTitle"></h2><button id="closeEditor" type="button" class="compact" aria-label="Закрыть карточку">×</button></div>
    <div id="coordinateLabel" class="muted"></div>
+   <details id="deedResources">
+    <summary>Ресурсы участка</summary>
+    <dl id="resourceList"></dl>
+    <p id="resourceStatus" role="status"></p>
+    <div class="resource-actions"><a id="resourceSource" href="https://oswiki.xyz/browse/otherdeed" target="_blank" rel="noopener noreferrer">Карточка в OSWiki ↗</a><button type="button" class="compact" id="resourceRetry" hidden>Повторить</button></div>
+   </details>
    <form id="editForm" class="fields">
     <div class="row"><label for="editColor">Цвет <input type="color" id="editColor" value="#a7e8ba"></label></div>
     <label for="note">Личная заметка</label>
@@ -90,6 +96,7 @@
  </aside>
 </main>
 <script src="/deeds.js" defer></script>
+<script src="/resources.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>

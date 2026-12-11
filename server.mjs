@@ -147,6 +147,7 @@ export function createApp({filename, origin, trustProxy = false}) {
   const assets = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
     ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+    ['/resources.js', ['resources.js', 'text/javascript; charset=utf-8']],
     ['/deeds.js', ['deeds.js', 'text/javascript; charset=utf-8']],
     ['/styles.css', ['styles.css', 'text/css; charset=utf-8']]
   ].map(([route, [file, type]]) => [route, {data: readFileSync(new URL('./public/' + file, import.meta.url)), type}]));
@@ -218,7 +219,7 @@ export function createApp({filename, origin, trustProxy = false}) {
     const method = request.method;
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'same-origin');
-    response.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    response.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://api.oswiki.xyz; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     const asset = assets.get(route);
     if (asset && (method === 'GET' || method === 'HEAD')) {
       response.writeHead(200, {
