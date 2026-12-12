@@ -43,6 +43,19 @@ test('автор может изменять и удалять своё, адм�
   assert.match(page, /<html lang="en">/);
   assert.match(page, /GODZ Otherside Map/);
   assert.match(page, /Shared notes/);
+  assert.match(page, /Yuga beta only/);
+  assert.equal((await request('/beta.js')).status, 200);
+  const catalogResponse = await request('/beta-deeds.json');
+  assert.equal(catalogResponse.status, 200);
+  assert.match(catalogResponse.headers.get('content-type'), /application\/json/);
+  const {deeds: beta} = await catalogResponse.json();
+  assert.equal(beta.length, 566);
+  assert.equal(new Set(beta.map(deed => deed.id)).size, 566);
+  for (const deed of beta) {
+    assert.equal(deed.resourceCount, deed.resources.length);
+    assert.ok(deed.resources.every(resource => [1, 2, 3].includes(resource.tier)));
+  }
+  assert.deepEqual(beta.find(deed => deed.id === 826).resources.map(resource => [resource.name, resource.tier]), [['Spikeweed', 1], ['Spikeweed', 3]]);
   assert.equal((await request("/i18n.js")).status, 200);
   assert.match(page, /<details id="deedResources">/);
   assert.ok(home.headers.get('content-security-policy').includes("connect-src 'self' https://api.oswiki.xyz"));

@@ -83,13 +83,14 @@ function saveAndRefresh(message) {
 }
 
 function refreshList() {
-  const ids = [...marks.keys()].sort((a, b) => a - b);
+  const ids = [...marks.keys()].filter(isBetaMapVisible).sort((a, b) => a - b);
   const lastPage = Math.max(0, Math.ceil(ids.length / pageSize) - 1);
   page = Math.min(page, lastPage);
   $('listCount').textContent = formatNumber(ids.length);
-  $('mapCount').textContent = $('onlyMarked').checked
-    ? mapText('markedCount', formatNumber(ids.length)) : mapText('deedCount', formatNumber(lastId + 1));
-  $('export').disabled = ids.length === 0;
+  $('mapCount').textContent = betaMatches !== null
+    ? mapText('betaCount', formatNumber($('onlyMarked').checked ? ids.length : betaMatches.size), formatNumber(betaDeeds.size))
+    : $('onlyMarked').checked ? mapText('markedCount', formatNumber(ids.length)) : mapText('deedCount', formatNumber(lastId + 1));
+  $('export').disabled = marks.size === 0;
   $('list').replaceChildren();
   $('pages').hidden = lastPage === 0;
   $('pageLabel').textContent = (page + 1) + ' / ' + (lastPage + 1);
@@ -137,6 +138,7 @@ function showEditor() {
 }
 
 function select(id, focus = false, keepPage = false) {
+  if (!isBetaMapVisible(id)) return report(new MapMessage('betaExcluded', id));
   if (active !== id) {
     active = id;
     showEditor();
@@ -149,7 +151,7 @@ function select(id, focus = false, keepPage = false) {
     cy = coords[id * 2 + 1];
     zoom = Math.max(zoom, 5);
   }
-  if (!keepPage && marks.has(id)) page = Math.floor([...marks.keys()].filter(key => key < id).length / pageSize);
+  if (!keepPage && marks.has(id)) page = Math.floor([...marks.keys()].filter(key => key < id && isBetaMapVisible(key)).length / pageSize);
   refreshList();
   requestDraw();
 }
@@ -267,9 +269,20 @@ function resize() {
 }
 
 function fit() {
-  cx = (bounds.right + bounds.left) / 2;
-  cy = (bounds.top + bounds.bottom) / 2;
-  zoom = fitZoom;
+  if (betaMatches?.size) {
+    const points = [...betaMatches];
+    const x = points.map(id => coords[id * 2]);
+    const y = points.map(id => coords[id * 2 + 1]);
+    const left = Math.min(...x), right = Math.max(...x);
+    const bottom = Math.min(...y), top = Math.max(...y);
+    cx = (right + left) / 2;
+    cy = (top + bottom) / 2;
+    zoom = Math.min(5, width * 0.88 / Math.max(1, right - left), height * 0.84 / Math.max(1, top - bottom));
+  } else {
+    cx = (bounds.right + bounds.left) / 2;
+    cy = (bounds.top + bounds.bottom) / 2;
+    zoom = fitZoom;
+  }
   hovered = null;
   $('tooltip').hidden = true;
   requestDraw();
@@ -348,11 +361,14 @@ function draw() {
   }
   ctx.stroke();
 
-  const ids = visibleIds(left, right, bottom, top);
-  const r = Math.max(0.65, Math.min(4, zoom * 1.15));
+  const ids = betaMatches === null ? visibleIds(left, right, bottom, top) : [...betaMatches].filter(id => {
+    const x = coords[id * 2], y = coords[id * 2 + 1];
+    return x >= left && x <= right && y >= bottom && y <= top;
+  });
+  const r = Math.max(betaMatches === null ? 0.65 : 2, Math.min(4, zoom * 1.15));
   const onlyMine = $('onlyMarked').checked;
   if (!onlyMine) {
-    ctx.fillStyle = zoom < 0.55 ? '#658d83' : '#648b82';
+    ctx.fillStyle = betaMatches === null ? '#658d83' : '#a7e8ba';
     for (const id of ids) {
       const x = screenX(coords[id * 2]), y = screenY(coords[id * 2 + 1]);
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -371,7 +387,7 @@ function draw() {
   }
 
   for (const id of [hovered, active]) {
-    if (id === null) continue;
+    if (id === null || !isBetaMapVisible(id)) continue;
     const x = screenX(coords[id * 2]), y = screenY(coords[id * 2 + 1]);
     if (x < -5 || y < -5 || x > width + 5 || y > height + 5) continue;
     const color = marks.get(id)?.color ?? (sharedDeeds.has(id) ? sharedColor : '#d6f7e3');
@@ -391,6 +407,7 @@ function nearby(x, y) {
   let marked = null, markDistance = 49;
   const onlyMine = $('onlyMarked').checked;
   for (const id of ids) {
+    if (!isBetaMapVisible(id)) continue;
     const isMarked = marks.has(id);
     if (onlyMine && !isMarked && id !== active) continue;
     const distance = (screenX(coords[id * 2]) - x) ** 2 + (screenY(coords[id * 2 + 1]) - y) ** 2;
@@ -827,6 +844,7 @@ api('me').then(({user}) => {
   if (accountRevision === 0) setMapStatus('accountStatus', error);
 });
 reloadMapDeeds();
+initBetaFilters();
 setInterval(() => {
   if (document.hidden) return;
   reloadMapDeeds();

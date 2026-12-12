@@ -34,11 +34,39 @@
    </form>
    <div id="status" role="status" aria-live="polite"></div>
   </section>
+  <section class="beta-panel" aria-label="Yuga beta" data-i18n-label="betaOnly">
+   <label class="row"><input id="betaOnly" type="checkbox" disabled> <strong data-i18n="betaOnly">Yuga beta only</strong></label>
+   <p id="betaStatus" class="muted" role="status"></p>
+   <form id="betaFilters" hidden>
+    <div class="beta-grid">
+     <label><span data-i18n="betaEnvironment">Environment</span><select id="betaEnvironment"><option value="" data-i18n="betaAny">Any</option></select></label>
+     <label><span data-i18n="betaSize">Size / environment tier</span><select id="betaSize"><option value="" data-i18n="betaAny">Any</option></select></label>
+     <label><span data-i18n="betaLandType">Land category</span><select id="betaLandType"><option value="" data-i18n="betaAny">Any</option></select></label>
+     <label><span data-i18n="betaSediment">Sediment</span><select id="betaSediment"><option value="" data-i18n="betaAny">Any</option></select></label>
+     <label><span data-i18n="betaSedimentTier">Sediment tier</span><select id="betaSedimentTier"><option value="" data-i18n="betaAny">Any</option></select></label>
+     <label><span data-i18n="betaResourceCount">Resource count</span><select id="betaResourceCount"><option value="" data-i18n="betaAny">Any</option></select></label>
+     <label><span data-i18n="betaResourceTier">Resource tier</span><select id="betaResourceTier"><option value="" data-i18n="betaAny">Any</option></select></label>
+     <label><span data-i18n="betaResourceType">Resource category</span><select id="betaResourceType"><option value="" data-i18n="betaAny">Any</option></select></label>
+     <label><span data-i18n="betaArtifact">Artifact</span><select id="betaArtifact"><option value="" data-i18n="betaAny">Any</option></select></label>
+     <label><span data-i18n="betaArtifactType">Artifact category</span><select id="betaArtifactType"><option value="" data-i18n="betaAny">Any</option></select></label>
+     <label><span data-i18n="betaLocation">Location</span><select id="betaLocation"><option value="" data-i18n="betaAny">Any</option></select></label>
+    </div>
+    <details class="beta-resources">
+     <summary id="betaResourceSummary">Resources selected: 0</summary>
+     <div id="betaResourceList" class="beta-grid"></div>
+    </details>
+    <div class="beta-filter-actions">
+     <label><span data-i18n="betaResourceMode">Match selected resources</span><select id="betaResourceMode"><option value="all" data-i18n="betaMatchAll">All selected</option><option value="any" data-i18n="betaMatchAny">Any selected</option></select></label>
+     <button id="betaReset" type="button" class="compact" data-i18n="betaReset">Clear filters</button>
+    </div>
+   </form>
+  </section>
   <section id="editor" hidden>
    <div class="row spread"><h2 id="editorTitle"></h2><button id="closeEditor" type="button" class="compact" aria-label="Close deed details" data-i18n-label="closeDeed">×</button></div>
    <div id="coordinateLabel" class="muted"></div>
    <details id="deedResources">
     <summary data-i18n="deedResources">Deed resources</summary>
+    <dl id="betaDeedTraits" hidden></dl>
     <dl id="resourceList"></dl>
     <p id="resourceStatus" role="status"></p>
     <div class="resource-actions"><a id="resourceSource" href="https://oswiki.xyz/browse/otherdeed" target="_blank" rel="noopener noreferrer" data-i18n="viewOnOswiki">View on OSWiki ↗</a><button type="button" class="compact" id="resourceRetry" hidden data-i18n="retry">Retry</button></div>
@@ -97,6 +125,7 @@
 </main>
 <script src="/i18n.js" defer></script>
 <script src="/deeds.js" defer></script>
+<script src="/beta.js" defer></script>
 <script src="/resources.js" defer></script>
 <script src="/app.js" defer></script>
 </body>

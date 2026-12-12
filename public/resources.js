@@ -2,6 +2,7 @@
 
 const resourceDetails = document.getElementById('deedResources');
 const resourceList = document.getElementById('resourceList');
+const betaDeedTraits = document.getElementById('betaDeedTraits');
 const resourceRetry = document.getElementById('resourceRetry');
 const resourceSource = document.getElementById('resourceSource');
 const resourceCache = new Map();
@@ -17,6 +18,7 @@ function showResourcesForDeed(deed) {
   resourceDeed = deed;
   resourceDetails.open = false;
   resourceList.replaceChildren();
+  betaDeedTraits.hidden = true;
   setMapStatus('resourceStatus');
   resourceRetry.hidden = true;
   if (deed !== null) resourceSource.href = 'https://oswiki.xyz/otherdeed/' + deed;
@@ -57,9 +59,32 @@ async function requestDeedResources(deed) {
   return rows;
 }
 
-function renderDeedResources(rows) {
+function renderDeedResources(rows, betaDeed = null) {
   resourceList.replaceChildren();
-  setMapStatus('resourceStatus', rows.length ? null : new MapMessage('noResources'));
+  setMapStatus('resourceStatus', rows.length
+    ? (betaDeed ? new MapMessage('betaLocalSource') : null) : new MapMessage('noResources'));
+  betaDeedTraits.hidden = !betaDeed;
+  if (betaDeed) {
+    betaDeedTraits.replaceChildren();
+    for (const [label, content] of [
+      ['betaEnvironment', betaDeed.environment],
+      ['betaSize', mapText('betaTier', betaDeed.size)],
+      ['betaLandType', betaDeed.landType],
+      ['betaSediment', betaDeed.sediment],
+      ['betaSedimentTier', mapText('betaTier', betaDeed.sedimentTier)],
+      ['betaResourceCount', formatNumber(betaDeed.resourceCount)],
+      ['betaArtifact', betaDeed.artifact],
+      ['betaArtifactType', betaDeed.artifactType],
+      ['betaLocation', betaDeed.location]
+    ]) {
+      if (content === null) continue;
+      const title = document.createElement('dt');
+      title.textContent = mapText(label);
+      const value = document.createElement('dd');
+      value.textContent = content;
+      betaDeedTraits.append(title, value);
+    }
+  }
   for (const row of rows) {
     const direction = document.createElement('dt');
     direction.textContent = mapText(row.direction);
@@ -71,6 +96,12 @@ function renderDeedResources(rows) {
       tier.textContent = mapText('tier', row.tier);
       value.append(tier);
     }
+    if (row.category) {
+      const category = document.createElement('span');
+      category.className = 'resource-tier';
+      category.textContent = row.category;
+      value.append(category);
+    }
     resourceList.append(direction, value);
   }
 }
@@ -79,6 +110,13 @@ async function loadDeedResources() {
   const deed = resourceDeed;
   if (deed === null || !resourceDetails.open) return;
   resourceRetry.hidden = true;
+  await betaCatalogReady;
+  if (deed !== resourceDeed || !resourceDetails.open) return;
+  const betaDeed = betaDeeds.get(deed);
+  if (betaDeed) {
+    renderDeedResources(betaDeed.resources, betaDeed);
+    return;
+  }
   const cached = resourceCache.get(deed);
   if (cached) {
     renderDeedResources(cached);
@@ -101,8 +139,9 @@ async function loadDeedResources() {
 }
 
 document.addEventListener('maplanguagechange', () => {
-  const cached = resourceCache.get(resourceDeed);
-  if (resourceDetails.open && cached) renderDeedResources(cached);
+  const betaDeed = betaDeeds.get(resourceDeed);
+  const cached = betaDeed?.resources ?? resourceCache.get(resourceDeed);
+  if (resourceDetails.open && cached) renderDeedResources(cached, betaDeed);
 });
 resourceDetails.addEventListener('toggle', loadDeedResources);
 resourceRetry.addEventListener('click', loadDeedResources);
